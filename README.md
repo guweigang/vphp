@@ -86,9 +86,9 @@ php -d extension=./hello_vphp.so -r 'echo hello_from_v("PHP"), PHP_EOL;'
 
 If you want a real in-repo example instead of a toy snippet, start with:
 
-- [`../vphptest/config.v`](../vphptest/config.v)
-- [`../vphptest/functions.v`](../vphptest/functions.v)
-- [`../vphptest/Makefile`](../vphptest/Makefile)
+- [`vphptest/config.v`](vphptest/config.v)
+- [`vphptest/functions.v`](vphptest/functions.v)
+- [`vphptest/Makefile`](vphptest/Makefile)
 
 ## vphp vs PHP-CPP vs ext-php-rs
 
@@ -325,9 +325,9 @@ php -d extension=./hello_vphp.so -r 'echo hello_from_v("PHP"), PHP_EOL;'
 
 如果你想看仓库里的真实扩展，而不是最小示例，直接从这里开始：
 
-- [`../vphptest/config.v`](../vphptest/config.v)
-- [`../vphptest/functions.v`](../vphptest/functions.v)
-- [`../vphptest/Makefile`](../vphptest/Makefile)
+- [`vphptest/config.v`](vphptest/config.v)
+- [`vphptest/functions.v`](vphptest/functions.v)
+- [`vphptest/Makefile`](vphptest/Makefile)
 
 ## vphp vs PHP-CPP vs ext-php-rs
 
