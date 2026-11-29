@@ -1168,7 +1168,14 @@ void vphp_runtime_counters(int *autorelease_len, int *owned_len,
   }
 }
 
+#if PHP_VERSION_ID >= 80400
+static void vphp_property_hooks_observer_cache(bool startup);
+#endif
+
 void vphp_request_startup(void) {
+#if PHP_VERSION_ID >= 80400
+  vphp_property_hooks_observer_cache(true);
+#endif
   vphp_task_native_pins = NULL;
   vphp_fiber_gc_request_startup();
   vphp_clear_static_request();
@@ -1272,6 +1279,9 @@ void vphp_request_shutdown(void) {
   vphp_owned_pool.cap = 0;
   vphp_owned_pool.len = 0;
   vphp_clear_static_request();
+#if PHP_VERSION_ID >= 80400
+  vphp_property_hooks_observer_cache(false);
+#endif
 }
 
 void vphp_autorelease_shutdown(void) {
@@ -1763,6 +1773,26 @@ void vphp_verify_mixed_property_redeclaration(const zend_class_entry *ce,
 #if PHP_VERSION_ID >= 80400
 static vphp_property_hooks *vphp_registered_property_hooks;
 
+#if PHP_VERSION_ID >= 80400
+/* Native property hooks do not appear in function_table, so Zend's normal
+ * internal-function observer cache initialization does not visit them. */
+static void vphp_property_hooks_observer_cache(bool startup) {
+  size_t size = zend_internal_run_time_cache_reserved_size();
+  for (vphp_property_hooks *hooks = vphp_registered_property_hooks;
+       hooks; hooks = hooks->next) {
+    for (uint32_t i = 0; i < ZEND_PROPERTY_HOOK_COUNT; i++) {
+      if (!hooks->slots[i]) continue;
+      zend_internal_function *fn = &hooks->functions[i].internal_function;
+      if (startup && size) {
+        ZEND_MAP_PTR_SET(fn->run_time_cache, zend_arena_calloc(&CG(arena), 1, size));
+      } else {
+        ZEND_MAP_PTR_SET(fn->run_time_cache, NULL);
+      }
+    }
+  }
+}
+#endif
+
 void vphp_prepare_backed_property(zend_class_entry *ce,
                                   const char *name, size_t name_len) {
   zend_property_info *inherited = zend_hash_str_find_ptr(&ce->properties_info, name, name_len);
@@ -1827,6 +1857,9 @@ zend_function *vphp_install_property_hook(vphp_property_hooks *hooks,
   zend_internal_function *fn = &hooks->functions[kind].internal_function;
   zend_string *hook_name = zend_strpprintf(0, "$%s::%s", ZSTR_VAL(name), setter ? "set" : "get");
   fn->type = ZEND_INTERNAL_FUNCTION;
+#if PHP_VERSION_ID >= 80400
+  fn->T = 1; /* Observer frame storage, as for registered internal functions. */
+#endif
   fn->fn_flags = (prop->flags & ZEND_ACC_PRIVATE) ? ZEND_ACC_PRIVATE : ZEND_ACC_PUBLIC;
   if (!handler) {
     fn->fn_flags |= ZEND_ACC_ABSTRACT;
@@ -2744,23 +2777,29 @@ void vphp_release_native_trait_cache_guard(void) {
 #endif
 }
 
-static void vphp_runtime_binding_execute_ex(zend_execute_data *execute_data) {
-  uint32_t class_count_before = 0;
-  int should_check = 0;
-
-  if (vphp_auto_iface_bindings_len > 0 && !vphp_runtime_binding_applying) {
-    class_count_before = zend_hash_num_elements(CG(class_table));
-    should_check = 1;
+/* Observe user calls without replacing Zend's executor: replacing it disables
+ * OPcache JIT. The class-table count remembered at the last checkpoint also
+ * detects classes linked by nested calls. */
+static void vphp_runtime_binding_observer_end(zend_execute_data *execute_data,
+                                               zval *return_value) {
+  (void)execute_data;
+  (void)return_value;
+  if (vphp_runtime_binding_hook_refs == 0) {
+    return;
   }
-
-  if (vphp_prev_execute_ex != NULL) {
-    vphp_prev_execute_ex(execute_data);
-  } else {
-    execute_ex(execute_data);
-  }
-
   vphp_check_native_trait_preload();
-  vphp_runtime_maybe_apply_bindings(class_count_before, should_check);
+  vphp_runtime_maybe_apply_bindings(vphp_last_class_table_count,
+      vphp_auto_iface_bindings_len > 0 && !vphp_runtime_binding_applying);
+}
+
+static zend_observer_fcall_handlers
+vphp_runtime_binding_observer_init(zend_execute_data *execute_data) {
+  zend_observer_fcall_handlers handlers = {NULL, NULL};
+  if (execute_data && execute_data->func &&
+      ZEND_USER_CODE(execute_data->func->type)) {
+    handlers.end = vphp_runtime_binding_observer_end;
+  }
+  return handlers;
 }
 
 static void vphp_runtime_binding_execute_internal(zend_execute_data *execute_data,
@@ -2817,9 +2856,12 @@ void vphp_install_runtime_binding_hooks(void) {
   if (vphp_runtime_binding_hook_refs++ > 0) {
     return;
   }
-  vphp_prev_execute_ex = zend_execute_ex;
+  static bool observer_registered = false;
+  if (!observer_registered) {
+    zend_observer_fcall_register(vphp_runtime_binding_observer_init);
+    observer_registered = true;
+  }
   vphp_prev_execute_internal = zend_execute_internal;
-  zend_execute_ex = vphp_runtime_binding_execute_ex;
   zend_execute_internal = vphp_runtime_binding_execute_internal;
 }
 
@@ -2831,13 +2873,9 @@ void vphp_uninstall_runtime_binding_hooks(void) {
   if (vphp_runtime_binding_hook_refs > 0) {
     return;
   }
-  if (zend_execute_ex == vphp_runtime_binding_execute_ex) {
-    zend_execute_ex = vphp_prev_execute_ex;
-  }
   if (zend_execute_internal == vphp_runtime_binding_execute_internal) {
     zend_execute_internal = vphp_prev_execute_internal;
   }
-  vphp_prev_execute_ex = NULL;
   vphp_prev_execute_internal = NULL;
 }
 

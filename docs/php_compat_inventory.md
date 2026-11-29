@@ -218,7 +218,7 @@ or struct-layout difference:
   code:
   - `EG(...)`
   - `CG(class_table)` and `CG(function_table)` reads used for runtime binding
-  - `zend_execute_ex` and `zend_execute_internal` hook install/restore
+  - Zend fcall observer registration and `zend_execute_internal` hook install/restore
 
 Keep watching these direct uses, but do not wrap them preemptively:
 

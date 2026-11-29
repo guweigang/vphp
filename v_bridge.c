@@ -4,6 +4,7 @@
 #include <Zend/zend_ast.h>
 #include <Zend/zend_closures.h>
 #include <Zend/zend_exceptions.h>
+#include <Zend/zend_extensions.h>
 #include <Zend/zend_inheritance.h>
 #include <Zend/zend_interfaces.h>
 #include <Zend/zend_observer.h>
@@ -145,7 +146,6 @@ static bool vphp_registry_initialized = false;
 static bool vphp_sidecar_registry_initialized = false;
 static bool vphp_inherited_handler_registry_initialized = false;
 static vphp_object_wrapper vphp_null_wrapper;
-static void (*vphp_prev_execute_ex)(zend_execute_data *execute_data) = NULL;
 static void (*vphp_prev_execute_internal)(zend_execute_data *execute_data,
                                           zval *return_value) = NULL;
 static uint32_t vphp_runtime_binding_hook_refs = 0;
