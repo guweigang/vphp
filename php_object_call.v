@@ -32,6 +32,12 @@ pub fn (o PhpObject) call_method(method string, args ...PhpArgInput) PhpValue {
 	return result.take_value()
 }
 
+// Calls a method with two existing PHP objects as positional arguments.
+@[inline]
+pub fn (o PhpObject) call_method_with_two_objects(method string, first PhpObject, second PhpObject) PhpValue {
+	return PhpValue.adopt_zval(o.method_owned_request(method, [first.to_zval(), second.to_zval()]))
+}
+
 // call_method_by_value returns an owned snapshot of the method result.
 // A PHP reference is dereferenced at the top level. PHP objects keep their identity.
 pub fn (o PhpObject) call_method_by_value(method string, args ...PhpArgInput) PhpValue {

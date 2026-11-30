@@ -142,7 +142,7 @@ int vphp_is_closure(zval *value) {
 static int vphp_call_callable_impl(zval *callable, zend_object *receiver,
                                    zval *retval, int param_count,
                                    zval **params_ptrs, HashTable *named_params) {
-  zval single_param;
+  zval inline_params[2];
   zval *params = NULL;
   zend_fcall_info fci;
   zend_fcall_info_cache fcc;
@@ -195,8 +195,8 @@ static int vphp_call_callable_impl(zval *callable, zend_object *receiver,
   }
   if (param_count > 0) {
     // The Fiber GC can retain a pointer to this buffer while a task is parked.
-    params = param_count == 1 && !vphp_task_can_suspend()
-                 ? &single_param
+    params = param_count <= 2 && !vphp_task_can_suspend()
+                 ? inline_params
                  : (zval *)safe_emalloc(param_count, sizeof(zval), 0);
     for (int i = 0; i < param_count; i++) {
       if (params_ptrs[i]) {
@@ -247,7 +247,7 @@ static int vphp_call_callable_impl(zval *callable, zend_object *receiver,
     for (int i = 0; i < param_count; i++) {
       vphp_dtor_zval(&params[i]);
     }
-    if (params != &single_param) {
+    if (params != inline_params) {
       efree(params);
     }
   }

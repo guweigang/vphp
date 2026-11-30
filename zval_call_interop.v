@@ -11,6 +11,10 @@ fn call_zval_target(target ZendCallTarget, args []ZVal, ownership OwnershipKind)
 		arg := args[0].raw_ptr()
 		return call_zval_target_with_params(target, 1, unsafe { &arg }, ownership)
 	}
+	if args.len == 2 {
+		params := [args[0].raw_ptr(), args[1].raw_ptr()]!
+		return call_zval_target_with_params(target, params.len, unsafe { &params[0] }, ownership)
+	}
 	mut params := []voidptr{cap: args.len}
 	for arg in args {
 		params << arg.raw_ptr()
