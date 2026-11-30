@@ -27,6 +27,12 @@ In one sentence:
 - OOP export: [docs/oop_features.md](docs/oop_features.md)
 - compiler: [compiler/README.md](compiler/README.md)
 
+Bridge debug settings are cached only while a PHP internal call is active and
+are refreshed across PHP callbacks and internal calls. PHP `putenv()` changes
+are picked up automatically. Native V code that changes `VSLIM_CLI_DEBUG` or
+`VSLIM_CLI_DEBUG_FILE` during the same call must invoke
+`vphp.debug_environment_changed()` immediately after changing the environment.
+
 ## Why vphp Exists
 
 `vphp` is not just a PHP extension scaffold. Its goal is to make V a practical implementation language for PHP extensions and PHP-facing runtime infrastructure.

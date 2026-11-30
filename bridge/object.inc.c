@@ -171,6 +171,8 @@ void vphp_shutdown_registry() {
     for (uint32_t i = 0; i < vphp_auto_iface_bindings_len; i++) {
       pefree(vphp_auto_iface_bindings[i].class_name, 1);
       pefree(vphp_auto_iface_bindings[i].iface_name, 1);
+      zend_string_release_ex(vphp_auto_iface_bindings[i].class_key, 1);
+      zend_string_release_ex(vphp_auto_iface_bindings[i].iface_key, 1);
     }
     pefree(vphp_auto_iface_bindings, 1);
     vphp_auto_iface_bindings = NULL;
@@ -498,6 +500,13 @@ void *vphp_get_v_ptr_from_zval(zval *zv) {
     return NULL;
   }
   return vphp_bound_object_pointer(Z_OBJ_P(zv));
+}
+
+void *vphp_get_exact_v_ptr(zval *value, zend_class_entry *ce) {
+  if (!value || Z_TYPE_P(value) != IS_OBJECT || Z_OBJCE_P(value) != ce) {
+    return NULL;
+  }
+  return vphp_bound_object_pointer(Z_OBJ_P(value));
 }
 
 static const zend_object_handlers *vphp_original_handlers_for(zend_object *obj) {
@@ -2190,8 +2199,7 @@ zend_object *vphp_create_object_handler(zend_class_entry *ce) {
   if (vphp_obj_handlers.read_property == NULL) {
     vphp_init_handlers();
   }
-  vphp_preload_auto_interfaces_for_class(ce);
-  vphp_apply_auto_interface_bindings_for_class(ce);
+  vphp_prepare_object_interfaces(ce);
   vphp_object_wrapper *obj = zend_object_alloc(sizeof(vphp_object_wrapper), ce);
   obj->magic = VPHP_MAGIC;
   obj->v_ptr = NULL;

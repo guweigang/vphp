@@ -90,6 +90,15 @@ pub fn (v ZVal) to_object[T]() ?&T {
 	return unsafe { &T(ptr) }
 }
 
+// The caller keeps the source PHP object alive while using its native payload.
+pub fn (v ZVal) to_exact_object[T]() ?&T {
+	ptr := zend.exact_object_v_ptr(v.raw_ptr(), T.php_class_entry())
+	if ptr == 0 {
+		return none
+	}
+	return unsafe { &T(ptr) }
+}
+
 // ======== 高级：迭代器 foreach ========
 
 pub type ForeachCb = fn (key ZVal, val ZVal)

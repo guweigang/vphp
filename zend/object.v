@@ -153,6 +153,10 @@ pub fn object_bound_v_ptr(obj voidptr) voidptr {
 	return unsafe { C.vphp_bound_object_pointer(&C.zend_object(obj)) }
 }
 
+pub fn exact_object_v_ptr(value voidptr, ce ZendClassEntry) voidptr {
+	return unsafe { C.vphp_get_exact_v_ptr(&C.zval(value), &C.zend_class_entry(ce.raw_ptr())) }
+}
+
 pub fn wrap_existing_object(out &C.zval, obj &C.zend_object) {
 	C.vphp_wrap_existing_object(out, obj)
 }

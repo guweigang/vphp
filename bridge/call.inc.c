@@ -135,9 +135,14 @@ int vphp_is_callable(zval *callable) {
   return callable ? (vphp_zend_is_callable(callable) ? 1 : 0) : 0;
 }
 
+int vphp_is_closure(zval *value) {
+  return value && Z_TYPE_P(value) == IS_OBJECT && Z_OBJCE_P(value) == zend_ce_closure;
+}
+
 static int vphp_call_callable_impl(zval *callable, zend_object *receiver,
                                    zval *retval, int param_count,
                                    zval **params_ptrs, HashTable *named_params) {
+  zval single_param;
   zval *params = NULL;
   zend_fcall_info fci;
   zend_fcall_info_cache fcc;
@@ -152,17 +157,21 @@ static int vphp_call_callable_impl(zval *callable, zend_object *receiver,
     vphp_bridge_debug_log("vphp-bridge-debug","vphp_call_callable callable=NULL");
     return -1;
   }
-  snprintf(debug_buf, sizeof(debug_buf),
-           "vphp_call_callable enter callable=%p retval=%p param_count=%d type=%d",
-           (void *)callable, (void *)retval, param_count, Z_TYPE_P(callable));
-  vphp_bridge_debug_log("vphp-bridge-debug",debug_buf);
+  if (vphp_bridge_debug_enabled()) {
+    snprintf(debug_buf, sizeof(debug_buf),
+             "vphp_call_callable enter callable=%p retval=%p param_count=%d type=%d",
+             (void *)callable, (void *)retval, param_count, Z_TYPE_P(callable));
+    vphp_bridge_debug_log("vphp-bridge-debug",debug_buf);
+  }
   vphp_bridge_debug_log_zval("vphp-bridge-debug","vphp_call_callable callable_state", callable);
   vphp_static_sync *sync = vphp_suspend_static_sync();
   if (vphp_zend_fcall_info_init(callable, receiver, &fci, &fcc, &error) != SUCCESS) {
-    snprintf(debug_buf, sizeof(debug_buf),
-             "vphp_call_callable init_fail callable=%p error=%s", (void *)callable,
-             error != NULL ? error : "(null)");
-    vphp_bridge_debug_log("vphp-bridge-debug",debug_buf);
+    if (vphp_bridge_debug_enabled()) {
+      snprintf(debug_buf, sizeof(debug_buf),
+               "vphp_call_callable init_fail callable=%p error=%s", (void *)callable,
+               error != NULL ? error : "(null)");
+      vphp_bridge_debug_log("vphp-bridge-debug",debug_buf);
+    }
     if (!EG(exception)) {
       zend_type_error("Invalid PHP callable: %s", error ? error : "target is not callable");
     }
@@ -172,10 +181,12 @@ static int vphp_call_callable_impl(zval *callable, zend_object *receiver,
     vphp_resume_static_sync(sync);
     return -1;
   }
-  snprintf(debug_buf, sizeof(debug_buf),
-           "vphp_call_callable init_ok callable=%p object=%p function_handler=%p",
-           (void *)callable, (void *)fci.object, (void *)fcc.function_handler);
-  vphp_bridge_debug_log("vphp-bridge-debug",debug_buf);
+  if (vphp_bridge_debug_enabled()) {
+    snprintf(debug_buf, sizeof(debug_buf),
+             "vphp_call_callable init_ok callable=%p object=%p function_handler=%p",
+             (void *)callable, (void *)fci.object, (void *)fcc.function_handler);
+    vphp_bridge_debug_log("vphp-bridge-debug",debug_buf);
+  }
   if (fcc.object != NULL) {
     zval callable_obj;
     ZVAL_OBJ(&callable_obj, fcc.object);
@@ -183,14 +194,19 @@ static int vphp_call_callable_impl(zval *callable, zend_object *receiver,
                                     &callable_obj);
   }
   if (param_count > 0) {
-    params = (zval *)safe_emalloc(param_count, sizeof(zval), 0);
+    // The Fiber GC can retain a pointer to this buffer while a task is parked.
+    params = param_count == 1 && !vphp_task_can_suspend()
+                 ? &single_param
+                 : (zval *)safe_emalloc(param_count, sizeof(zval), 0);
     for (int i = 0; i < param_count; i++) {
       if (params_ptrs[i]) {
         ZVAL_COPY(&params[i], params_ptrs[i]);
-        snprintf(debug_buf, sizeof(debug_buf),
-                 "vphp_call_callable param[%d] src=%p dst=%p", i,
-                 (void *)params_ptrs[i], (void *)&params[i]);
-        vphp_bridge_debug_log("vphp-bridge-debug",debug_buf);
+        if (vphp_bridge_debug_enabled()) {
+          snprintf(debug_buf, sizeof(debug_buf),
+                   "vphp_call_callable param[%d] src=%p dst=%p", i,
+                   (void *)params_ptrs[i], (void *)&params[i]);
+          vphp_bridge_debug_log("vphp-bridge-debug",debug_buf);
+        }
         vphp_bridge_debug_log_zval("vphp-bridge-debug","vphp_call_callable param_state",
                                         &params[i]);
       } else {
@@ -198,32 +214,42 @@ static int vphp_call_callable_impl(zval *callable, zend_object *receiver,
       }
     }
   }
-  snprintf(debug_buf, sizeof(debug_buf),
-           "vphp_call_callable params_ready callable=%p params=%p count=%d",
-           (void *)callable, (void *)params, param_count);
-  vphp_bridge_debug_log("vphp-bridge-debug",debug_buf);
+  if (vphp_bridge_debug_enabled()) {
+    snprintf(debug_buf, sizeof(debug_buf),
+             "vphp_call_callable params_ready callable=%p params=%p count=%d",
+             (void *)callable, (void *)params, param_count);
+    vphp_bridge_debug_log("vphp-bridge-debug",debug_buf);
+  }
   fci.retval = retval;
   fci.param_count = param_count;
   fci.params = params;
   fci.named_params = named_params;
-  snprintf(debug_buf, sizeof(debug_buf),
-           "vphp_call_callable before_zend_call callable=%p retval=%p", (void *)callable,
-           (void *)retval);
-  vphp_bridge_debug_log("vphp-bridge-debug",debug_buf);
+  if (vphp_bridge_debug_enabled()) {
+    snprintf(debug_buf, sizeof(debug_buf),
+             "vphp_call_callable before_zend_call callable=%p retval=%p", (void *)callable,
+             (void *)retval);
+    vphp_bridge_debug_log("vphp-bridge-debug",debug_buf);
+  }
   // Zend owns the callee's arguments; this buffer owns our separate copies.
   vphp_task_native_pin *param_roots = vphp_task_trace_values(params, param_count);
   int result = vphp_zend_call_function(&fci, &fcc);
+  /* The callback may have changed the process environment (including via FFI). */
+  vphp_bridge_debug_invalidate();
   vphp_task_untrace_values(param_roots);
-  snprintf(debug_buf, sizeof(debug_buf),
-           "vphp_call_callable after_zend_call callable=%p result=%d retval_type=%d exception=%p",
-           (void *)callable, result, retval != NULL ? Z_TYPE_P(retval) : -1,
-           (void *)EG(exception));
-  vphp_bridge_debug_log("vphp-bridge-debug",debug_buf);
+  if (vphp_bridge_debug_enabled()) {
+    snprintf(debug_buf, sizeof(debug_buf),
+             "vphp_call_callable after_zend_call callable=%p result=%d retval_type=%d exception=%p",
+             (void *)callable, result, retval != NULL ? Z_TYPE_P(retval) : -1,
+             (void *)EG(exception));
+    vphp_bridge_debug_log("vphp-bridge-debug",debug_buf);
+  }
   if (params) {
     for (int i = 0; i < param_count; i++) {
       vphp_dtor_zval(&params[i]);
     }
-    efree(params);
+    if (params != &single_param) {
+      efree(params);
+    }
   }
   vphp_resume_static_sync(sync);
   vphp_bridge_debug_log("vphp-bridge-debug","vphp_call_callable exit");
@@ -247,6 +273,10 @@ int vphp_call_method(zval *obj, const char *method, int method_len,
 int vphp_call_callable(zval *callable, zval *retval, int param_count,
                        zval **params_ptrs) {
   return vphp_call_callable_impl(callable, NULL, retval, param_count, params_ptrs, NULL);
+}
+
+int vphp_call_callable_one(zval *callable, zval *retval, zval *arg) {
+  return vphp_call_callable_impl(callable, NULL, retval, 1, &arg, NULL);
 }
 
 int vphp_call_callable_args(zval *callable, zval *retval, zval *args) {

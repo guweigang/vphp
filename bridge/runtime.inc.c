@@ -788,6 +788,9 @@ int vphp_autorelease_mark(void) {
 }
 
 static void vphp_runtime_debug_log_pools(const char *phase) {
+  if (vphp_bridge_debug_enabled() == 0) {
+    return;
+  }
   char debug_buf[256];
   snprintf(debug_buf, sizeof(debug_buf),
            "request_shutdown %s owned_len=%d autorelease_len=%d registry=%u reverse=%u sidecar=%u",
@@ -805,6 +808,9 @@ static void vphp_runtime_debug_log_pools(const char *phase) {
 }
 
 static void vphp_runtime_debug_dump_owned_pool(const char *phase, int limit) {
+  if (vphp_bridge_debug_enabled() == 0) {
+    return;
+  }
   char debug_buf[512];
   int emitted = 0;
   for (int i = vphp_owned_pool.len - 1; i >= 0; i--) {
@@ -1080,7 +1086,7 @@ static void vphp_drain_autorelease_pool(vphp_autorelease_pool_t *pool, int mark)
   }
   pool->drain_depth++;
   vphp_runtime_debug_log_pools("drain_enter");
-  if (pool->drain_depth > 1) {
+  if (pool->drain_depth > 1 && vphp_bridge_debug_enabled() != 0) {
     char depth_msg[128];
     snprintf(depth_msg, sizeof(depth_msg),
              "vphp_autorelease_drain recursive_depth=%d mark=%d len=%d",
@@ -1173,6 +1179,8 @@ static void vphp_property_hooks_observer_cache(bool startup);
 #endif
 
 void vphp_request_startup(void) {
+  vphp_bridge_debug_invalidate();
+  memset(vphp_object_interface_cache, 0, sizeof(vphp_object_interface_cache));
 #if PHP_VERSION_ID >= 80400
   vphp_property_hooks_observer_cache(true);
 #endif
@@ -1202,6 +1210,7 @@ void vphp_request_shutdown(void) {
     vphp_runtime_debug_dump_owned_pool("after_autorelease_drain", 24);
   }
   vphp_last_class_table_count = 0;
+  memset(vphp_object_interface_cache, 0, sizeof(vphp_object_interface_cache));
   vphp_runtime_binding_applying = 0;
   vphp_runtime_internal_call_depth = 0;
   vphp_runtime_autoloading = 0;
@@ -1344,6 +1353,10 @@ vphp_find_loaded_class_no_autoload(const char *class_name, int class_name_len) {
   return ce;
 }
 
+static bool vphp_class_entry_is_linked(const zend_class_entry *ce) {
+  return ce && (ce->ce_flags & ZEND_ACC_LINKED);
+}
+
 zend_class_entry *vphp_find_loaded_class_entry(const char *class_name,
                                                int class_name_len) {
   return vphp_find_loaded_class_no_autoload(class_name, class_name_len);
@@ -1360,7 +1373,7 @@ bool vphp_object_matches_external_interface(zval *object, const char *name,
   }
   zend_class_entry *class_ce = Z_OBJCE_P(object);
   zend_class_entry *iface_ce = vphp_find_loaded_class_no_autoload(name, len);
-  if (iface_ce) {
+  if (vphp_class_entry_is_linked(iface_ce)) {
     if (!(iface_ce->ce_flags & ZEND_ACC_INTERFACE)) {
       return false;
     }
@@ -1444,8 +1457,8 @@ static bool vphp_find_interface_override(zend_class_entry *ce, zend_string *name
 
   for (uint32_t i = 0; i < vphp_auto_iface_bindings_len; i++) {
     vphp_auto_iface_binding_t *entry = &vphp_auto_iface_bindings[i];
-    zend_class_entry *owner = vphp_find_loaded_class_no_autoload(
-        entry->class_name, entry->class_name_len);
+    zend_class_entry *owner = zend_hash_find_ptr(CG(class_table),
+                                                entry->class_key);
     if (!owner || (owner != ce && !vphp_class_is_descendant_of(ce, owner))) {
       continue;
     }
@@ -2299,7 +2312,7 @@ static void vphp_prepare_auto_interfaces_for_class(zend_class_entry *class_ce,
                                                    int autoload) {
   int matched_any = 0;
 
-  if (!class_ce || vphp_auto_iface_bindings_len == 0 ||
+  if (!vphp_class_entry_is_linked(class_ce) || vphp_auto_iface_bindings_len == 0 ||
       vphp_runtime_autoloading || vphp_runtime_binding_applying) {
     return;
   }
@@ -2308,11 +2321,10 @@ static void vphp_prepare_auto_interfaces_for_class(zend_class_entry *class_ce,
   vphp_runtime_binding_applying = 1;
   for (uint32_t i = 0; i < vphp_auto_iface_bindings_len; i++) {
     vphp_auto_iface_binding_t *entry = &vphp_auto_iface_bindings[i];
-    zend_class_entry *bound_class_ce = vphp_find_loaded_class_no_autoload(
-        entry->class_name, entry->class_name_len);
-    zend_string *iface_name = NULL;
+    zend_class_entry *bound_class_ce = zend_hash_find_ptr(CG(class_table),
+                                                         entry->class_key);
 
-    if (!bound_class_ce) {
+    if (!vphp_class_entry_is_linked(bound_class_ce)) {
       continue;
     }
     if (class_ce != bound_class_ce &&
@@ -2321,17 +2333,16 @@ static void vphp_prepare_auto_interfaces_for_class(zend_class_entry *class_ce,
     }
 
     matched_any = 1;
-    iface_name = zend_string_init(entry->iface_name, entry->iface_name_len, 0);
-    if (!autoload) {
-      zend_class_entry *loaded_iface_ce = vphp_find_loaded_class_no_autoload(
-          entry->iface_name, entry->iface_name_len);
-      if (loaded_iface_ce != NULL) {
-        matched_any = 1;
+    if (autoload) {
+      zend_class_entry *iface_ce = zend_hash_find_ptr(CG(class_table),
+                                                      entry->iface_key);
+      if (!vphp_class_entry_is_linked(iface_ce)) {
+        zend_string *iface_name =
+            zend_string_init(entry->iface_name, entry->iface_name_len, 0);
+        vphp_autoload_class(iface_name);
+        zend_string_release(iface_name);
       }
-    } else if (vphp_autoload_class(iface_name) != NULL) {
-      matched_any = 1;
     }
-    zend_string_release(iface_name);
   }
 
   vphp_runtime_autoloading = 0;
@@ -2500,13 +2511,23 @@ static int vphp_try_apply_auto_interface_binding(vphp_auto_iface_binding_t *entr
         vphp_lookup_class_by_name(entry->class_name, entry->class_name_len);
     iface_ce = vphp_lookup_class_by_name(entry->iface_name, entry->iface_name_len);
   } else {
-    class_ce = vphp_find_loaded_class_no_autoload(entry->class_name,
-                                                  entry->class_name_len);
-    iface_ce = vphp_find_loaded_class_no_autoload(entry->iface_name,
-                                                  entry->iface_name_len);
+    class_ce = zend_hash_find_ptr(CG(class_table), entry->class_key);
+    iface_ce = zend_hash_find_ptr(CG(class_table), entry->iface_key);
   }
 
   if (!class_ce || !iface_ce) {
+    return 0;
+  }
+  if (!vphp_class_entry_is_linked(class_ce) ||
+      !vphp_class_entry_is_linked(iface_ce)) {
+    /* Autoload can publish a declaration in the class table before Zend
+     * finishes linking its parent and interfaces. Retry at a later checkpoint. */
+    if (allow_defer) {
+      vphp_queue_pending_auto_interface_binding(binding_index);
+    }
+    return -1;
+  }
+  if (!(iface_ce->ce_flags & ZEND_ACC_INTERFACE)) {
     return 0;
   }
   if (vphp_zend_class_implements_interface(class_ce, iface_ce)) {
@@ -2525,15 +2546,18 @@ static void vphp_flush_pending_auto_interface_bindings(void) {
     return;
   }
 
+  uint32_t remaining = 0;
   for (uint32_t i = 0; i < vphp_pending_auto_iface_bindings_len; i++) {
     uint32_t binding_index = vphp_pending_auto_iface_bindings[i].binding_index;
     if (binding_index >= vphp_auto_iface_bindings_len) {
       continue;
     }
-    (void)vphp_try_apply_auto_interface_binding(
-        &vphp_auto_iface_bindings[binding_index], binding_index, 0, 0);
+    if (vphp_try_apply_auto_interface_binding(
+            &vphp_auto_iface_bindings[binding_index], binding_index, 0, 0) < 0) {
+      vphp_pending_auto_iface_bindings[remaining++].binding_index = binding_index;
+    }
   }
-  vphp_pending_auto_iface_bindings_len = 0;
+  vphp_pending_auto_iface_bindings_len = remaining;
 }
 
 static int vphp_implement_interface_for_class(zend_class_entry *class_ce,
@@ -2573,6 +2597,13 @@ int vphp_bind_class_interface(const char *class_name, int class_name_len,
 
   result = vphp_implement_interface_for_class(class_ce, iface_ce);
   return result;
+}
+
+static zend_string *vphp_persistent_class_table_key(const char *name, size_t len) {
+  zend_string *key = zend_string_init(name, len, 1);
+  zend_str_tolower(ZSTR_VAL(key), len);
+  zend_string_hash_val(key);
+  return key;
 }
 
 void vphp_register_auto_interface_binding(const char *class_name,
@@ -2617,6 +2648,8 @@ void vphp_register_auto_interface_binding(const char *class_name,
   memcpy(entry->iface_name, iface_name, iface_name_len);
   entry->iface_name[iface_name_len] = '\0';
   entry->iface_name_len = iface_name_len;
+  entry->class_key = vphp_persistent_class_table_key(class_name, class_name_len);
+  entry->iface_key = vphp_persistent_class_table_key(iface_name, iface_name_len);
 }
 
 static bool vphp_class_has_auto_interface_binding(zend_class_entry *class_ce,
@@ -2658,6 +2691,47 @@ static void vphp_apply_auto_interface_bindings_for_class(zend_class_entry *ce) {
     }
     (void)vphp_try_apply_auto_interface_binding(entry, i, 0, 0);
   }
+}
+
+static void vphp_prepare_object_interfaces(zend_class_entry *ce) {
+  if (vphp_auto_iface_bindings_len == 0) {
+    return;
+  }
+  size_t slot = ((uintptr_t)ce >> 4) %
+                (sizeof(vphp_object_interface_cache) /
+                 sizeof(vphp_object_interface_cache[0]));
+  vphp_object_interface_cache_entry *cached = &vphp_object_interface_cache[slot];
+  if (cached->ce == ce &&
+      cached->binding_count == vphp_auto_iface_bindings_len &&
+      vphp_pending_auto_iface_bindings_len == 0 &&
+      cached->class_count == zend_hash_num_elements(CG(class_table))) {
+    return;
+  }
+
+  vphp_preload_auto_interfaces_for_class(ce);
+  vphp_apply_auto_interface_bindings_for_class(ce);
+  if (ce->type != ZEND_INTERNAL_CLASS || EG(exception) ||
+      vphp_runtime_autoloading || vphp_runtime_binding_applying ||
+      vphp_pending_auto_iface_bindings_len != 0) {
+    return;
+  }
+
+  /* Cache completed bindings only. An absent interface may autoload later. */
+  for (uint32_t i = 0; i < vphp_auto_iface_bindings_len; i++) {
+    const vphp_auto_iface_binding_t *entry = &vphp_auto_iface_bindings[i];
+    zend_class_entry *owner = zend_hash_find_ptr(CG(class_table), entry->class_key);
+    if (owner == NULL ||
+        (owner != ce && !vphp_class_is_descendant_of(ce, owner))) {
+      continue;
+    }
+    zend_class_entry *iface = zend_hash_find_ptr(CG(class_table), entry->iface_key);
+    if (iface == NULL || !(iface->ce_flags & ZEND_ACC_LINKED) ||
+        !vphp_zend_class_implements_interface(owner, iface)) {
+      return;
+    }
+  }
+  *cached = (vphp_object_interface_cache_entry){
+      ce, vphp_auto_iface_bindings_len, zend_hash_num_elements(CG(class_table))};
 }
 
 static void vphp_apply_registered_auto_interface_bindings(int autoload) {
@@ -2811,6 +2885,7 @@ static void vphp_runtime_binding_execute_internal(zend_execute_data *execute_dat
   zend_function *func = NULL;
   zend_string *function_name = NULL;
 
+  vphp_bridge_debug_invalidate();
   if (vphp_auto_iface_bindings_len > 0 && !vphp_runtime_binding_applying) {
     class_count_before = zend_hash_num_elements(CG(class_table));
     should_check = 1;
@@ -2840,6 +2915,7 @@ static void vphp_runtime_binding_execute_internal(zend_execute_data *execute_dat
   } else {
     execute_internal(execute_data, return_value);
   }
+  vphp_bridge_debug_invalidate();
   vphp_finish_reference_scope(execute_data);
   if (suspend_binding_during_call) {
     vphp_runtime_binding_applying = prev_binding_applying;

@@ -11,16 +11,40 @@
  *   "vphp-runtime-debug" — runtime shard
  */
 
+/* Cache only inside a PHP internal call.  PHP callbacks and internal call
+ * boundaries invalidate the snapshot so putenv() takes effect immediately. */
+ZEND_TLS int vphp_bridge_debug_mode_cache = -1;
+
+static void vphp_bridge_debug_invalidate(void) {
+  vphp_bridge_debug_mode_cache = -1;
+}
+
+void vphp_bridge_debug_environment_changed(void) {
+  vphp_bridge_debug_invalidate();
+}
+
 static int vphp_bridge_debug_enabled(void) {
+  if (vphp_runtime_internal_call_depth > 0 && vphp_bridge_debug_mode_cache >= 0) {
+    return vphp_bridge_debug_mode_cache;
+  }
   const char *path = getenv("VSLIM_CLI_DEBUG_FILE");
+  int mode = 0;
   if (path != NULL && path[0] != '\0') {
-    return 2;
+    mode = 2;
+  } else {
+    const char *flag = getenv("VSLIM_CLI_DEBUG");
+    if (flag != NULL && flag[0] != '\0') {
+      mode = 1;
+    }
   }
-  const char *flag = getenv("VSLIM_CLI_DEBUG");
-  if (flag != NULL && flag[0] != '\0') {
-    return 1;
+  if (vphp_runtime_internal_call_depth > 0) {
+    vphp_bridge_debug_mode_cache = mode;
   }
-  return 0;
+  return mode;
+}
+
+bool vphp_bridge_debug_environment_set(void) {
+  return vphp_bridge_debug_enabled() != 0;
 }
 
 static void vphp_bridge_debug_log(const char *tag, const char *message) {
@@ -47,6 +71,9 @@ static void vphp_bridge_debug_log(const char *tag, const char *message) {
 
 static void vphp_bridge_debug_log_zval(const char *tag, const char *prefix,
                                        zval *zv) {
+  if (vphp_bridge_debug_enabled() == 0) {
+    return;
+  }
   char debug_buf[512];
   int type = zv ? Z_TYPE_P(zv) : -1;
   if (zv == NULL) {

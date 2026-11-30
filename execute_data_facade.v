@@ -39,6 +39,14 @@ pub fn (ex ZendExecuteData) arg_value(index int) PhpValue {
 	return PhpValue.from_zval(ex.arg_or_null(index))
 }
 
+pub fn (ex ZendExecuteData) arg_value_opt(index int) ?PhpValue {
+	val := ex.arg(index)
+	if !val.is_valid() || val.is_undef() {
+		return none
+	}
+	return PhpValue.from_zval(val)
+}
+
 pub fn (ex ZendExecuteData) arg_borrowed_zbox(index int) RequestBorrowedZBox {
 	return RequestBorrowedZBox.of(ex.arg_or_null(index))
 }

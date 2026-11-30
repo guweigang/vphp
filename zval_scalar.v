@@ -37,17 +37,12 @@ pub fn (v ZVal) to_float() f64 {
 
 // to_string uses PHP's string conversion and leaves conversion exceptions pending.
 pub fn (v ZVal) to_string() string {
-	if !v.is_valid() || v.is_null() || v.is_undef() {
-		return ''
-	}
-	if v.is_string() {
-		return v.get_string()
-	}
-	if v.is_bool() {
-		return if v.to_bool() { '1' } else { '' }
-	}
-	if v.is_long() {
-		return v.to_i64().str()
+	match v.type_id() {
+		.undef, .null, .false_ { return '' }
+		.string { return v.get_string() }
+		.true_ { return '1' }
+		.long { return v.to_i64().str() }
+		else {}
 	}
 	mut output := RequestOwnedZBox.new_null()
 	defer {
@@ -65,6 +60,15 @@ pub fn (v ZVal) get_string() string {
 		return ''
 	}
 	return zval.string_value(v.handle())
+}
+
+// The returned string is valid while this zval retains the same Zend string.
+@[unsafe]
+pub fn (v ZVal) borrowed_string() ?string {
+	if !v.is_string() {
+		return none
+	}
+	return unsafe { zval.string_view(v.handle()) }
 }
 
 // ======== 写入 — 标量类型 ========

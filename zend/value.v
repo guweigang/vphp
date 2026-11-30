@@ -72,6 +72,12 @@ pub fn zval_string_len(v &C.zval) int {
 }
 
 pub fn zval_string_value_ptr(v voidptr) string {
+	return unsafe { zval_string_view_ptr(v).clone() }
+}
+
+// The returned bytes are owned by the Zend string in v.
+@[unsafe]
+pub fn zval_string_view_ptr(v voidptr) string {
 	// SAFETY: C interop block with valid pointer arguments
 	unsafe {
 		raw := &C.zval(v)
@@ -80,7 +86,7 @@ pub fn zval_string_value_ptr(v voidptr) string {
 		if ptr == 0 {
 			return ''
 		}
-		return ptr.vstring_with_len(len).clone()
+		return ptr.vstring_with_len(len)
 	}
 }
 

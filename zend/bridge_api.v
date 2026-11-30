@@ -151,6 +151,7 @@ pub fn C.vphp_get_obj_from_zval(zv &C.zval) &C.zend_object
 pub fn C.vphp_object_addref(obj &C.zend_object)
 pub fn C.vphp_object_release(obj &C.zend_object)
 pub fn C.vphp_get_v_ptr_from_zval(zv &C.zval) voidptr
+pub fn C.vphp_get_exact_v_ptr(value &C.zval, ce &C.zend_class_entry) voidptr
 pub fn C.vphp_bound_object_pointer(obj &C.zend_object) voidptr
 pub fn C.vphp_zval_foreach(zv &C.zval, cb voidptr, ctx voidptr)
 pub fn C.vphp_read_property_compat(obj &C.zend_object, name &char, name_len int, rv &C.zval) &C.zval
@@ -201,7 +202,9 @@ pub fn C.vphp_call_php_func(name &char, len int, retval &C.zval, p_count int, pa
 pub fn C.vphp_call_static_method(class_name &char, class_name_len int, method &char, method_len int, retval &C.zval, p_count int, params &&C.zval) int
 pub fn C.vphp_call_method(obj &C.zval, method &char, len int, retval &C.zval, p_count int, params &&C.zval) int
 pub fn C.vphp_is_callable(callable &C.zval) int
+pub fn C.vphp_is_closure(value &C.zval) int
 pub fn C.vphp_call_callable(callable &C.zval, retval &C.zval, p_count int, params &&C.zval) int
+pub fn C.vphp_call_callable_one(callable &C.zval, retval &C.zval, arg &C.zval) int
 pub fn C.vphp_call_callable_args(callable &C.zval, retval &C.zval, args &C.zval) int
 pub fn C.vphp_new_instance_args(name &char, name_len int, retval &C.zval, args &C.zval) int
 pub fn C.vphp_new_instance(class_name &char, len int, retval &C.zval, p_count int, params &&C.zval) int

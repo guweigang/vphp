@@ -212,6 +212,15 @@ pub fn (c PhpCallable) invoke(args ...PhpArgInput) PhpValue {
 	return result.take_value()
 }
 
+// Invoke with one positional argument using the same Zend call bridge.
+pub fn (c PhpCallable) invoke_one(arg PhpValue) PhpValue {
+	if framework_debug_enabled() {
+		return c.invoke(arg)
+	}
+	mut result := RequestOwnedZBox.adopt_zval(call_callable_one_zval(c.to_zval(), arg.to_zval()))
+	return result.take_value()
+}
+
 // invoke_by_value returns an owned result and reads through a top-level PHP reference.
 pub fn (c PhpCallable) invoke_by_value(args ...PhpArgInput) PhpValue {
 	mut result := c.invoke(...args)

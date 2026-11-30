@@ -34,6 +34,12 @@ pub fn (a PhpArray) set_value(key string, value PhpValue) {
 	a.assoc_zval(key, copy.to_zval())
 }
 
+pub fn (a PhpArray) set_index_value(index i64, value PhpValue) {
+	mut copy := value.to_request_owned()
+	defer { copy.release() }
+	a.index_zval(index, copy.to_zval())
+}
+
 // set_callable copies a PHP callable into the array and releases any temporary
 // request handle needed to materialize a retained callable.
 pub fn (a PhpArray) set_callable(key string, callable PhpCallable) {

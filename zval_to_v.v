@@ -168,7 +168,7 @@ pub fn (v ZVal) to_v[T]() !T {
 		if !v.is_string() {
 			return error('type mismatch: expected string, got ${v.type_name()}')
 		}
-		return v.to_string()
+		return v.get_string()
 	}
 	$if T is []string {
 		if !v.is_array() {

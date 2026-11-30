@@ -37,6 +37,11 @@ pub fn string_value(handle Handle) string {
 	return zend.zval_string_value_ptr(handle.raw_ptr())
 }
 
+@[unsafe]
+pub fn string_view(handle Handle) string {
+	return unsafe { zend.zval_string_view_ptr(handle.raw_ptr()) }
+}
+
 pub fn cast_string(input Handle, output Handle) bool {
 	return zend.zval_cast_string_ptr(input.raw_ptr(), output.raw_ptr())
 }

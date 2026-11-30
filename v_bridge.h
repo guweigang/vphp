@@ -205,6 +205,8 @@ void vphp_runtime_counters(int *autorelease_len, int *owned_len,
                            unsigned int *obj_registry_len,
                            unsigned int *rev_registry_len);
 void vphp_request_startup(void);
+void vphp_bridge_debug_environment_changed(void);
+bool vphp_bridge_debug_environment_set(void);
 void vphp_request_shutdown(void);
 
 typedef struct {
@@ -378,6 +380,7 @@ bool vphp_inherited_value_unchanged(void *before, void *after);
 zval *vphp_current_property_reference(const char *name, size_t len);
 zval *vphp_current_static_property_reference(const char *name, size_t len);
 void *vphp_get_v_ptr_from_zval(zval *zv);
+void *vphp_get_exact_v_ptr(zval *value, zend_class_entry *ce);
 void *vphp_bound_object_pointer(zend_object *object);
 
 // 方法调用与 Callable
@@ -401,6 +404,8 @@ int vphp_new_instance(const char *class_name, int class_name_len, zval *retval,
 int vphp_include_file(const char *filename, int filename_len, zval *retval,
                       int once);
 const char *vphp_get_object_class_name(zval *zv, int *len);
+int vphp_is_closure(zval *value);
+int vphp_call_callable_one(zval *callable, zval *retval, zval *arg);
 const char *vphp_get_parent_class_name(zval *zv, int *len);
 int vphp_class_is_internal(zval *zv);
 int vphp_bind_class_interface(const char *class_name, int class_name_len,

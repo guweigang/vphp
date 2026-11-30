@@ -46,6 +46,22 @@ pub fn PhpArray.new_persistent() PhpArray {
 	}
 }
 
+// persistent_strings builds detached data directly from V strings.
+pub fn PhpArray.persistent_strings(values map[string]string) PhpArray {
+	return PhpArray{
+		value: PhpValueZBox.persistent_owned(persistent_string_array_box(values))
+	}
+}
+
+fn persistent_string_array_box(values map[string]string) PersistentOwnedZBox {
+	mut array := DynArray.new_boxed()
+	for key, value in values {
+		// The array copies the string on insertion.
+		array.set_str(key, DynValue{ type: .string_, str: value })
+	}
+	return PersistentOwnedZBox.from_dyn(dyn_value_adopt_array(array))
+}
+
 pub fn PhpArray.empty() PhpArray {
 	return PhpArray.new()
 }

@@ -60,6 +60,10 @@ pub fn PhpValue.persistent_null() PhpValue {
 	return PhpValue.from_persistent_owned_zbox(PersistentOwnedZBox.new_null())
 }
 
+pub fn PhpValue.persistent_string_array(values map[string]string) PhpValue {
+	return PhpValue.from_persistent_owned_zbox(persistent_string_array_box(values))
+}
+
 pub fn PhpValue.from_request_borrowed_zbox(value RequestBorrowedZBox) PhpValue {
 	return PhpValue{
 		value: PhpValueZBox.borrowed(value)

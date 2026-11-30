@@ -39,11 +39,19 @@ typedef struct {
   int class_name_len;
   char *iface_name;
   int iface_name_len;
+  zend_string *class_key;
+  zend_string *iface_key;
 } vphp_auto_iface_binding_t;
 
 typedef struct {
   uint32_t binding_index;
 } vphp_pending_auto_iface_binding_t;
+
+typedef struct {
+  const zend_class_entry *ce;
+  uint32_t binding_count;
+  uint32_t class_count;
+} vphp_object_interface_cache_entry;
 
 typedef struct {
   zval **items;
@@ -165,6 +173,7 @@ ZEND_TLS vphp_pending_auto_iface_binding_t *vphp_pending_auto_iface_bindings =
 ZEND_TLS uint32_t vphp_pending_auto_iface_bindings_len = 0;
 ZEND_TLS uint32_t vphp_pending_auto_iface_bindings_cap = 0;
 ZEND_TLS int vphp_runtime_autoloading = 0;
+ZEND_TLS vphp_object_interface_cache_entry vphp_object_interface_cache[32];
 
 static void vphp_mark_omitted_computed_defaults(zend_execute_data *execute_data);
 

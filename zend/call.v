@@ -1,5 +1,9 @@
 module zend
 
+pub fn is_closure_ptr(value voidptr) bool {
+	return unsafe { C.vphp_is_closure(&C.zval(value)) == 1 }
+}
+
 pub fn call_method(receiver &C.zval, method string, retval &C.zval, count int, params &&C.zval) int {
 	return C.vphp_call_method(receiver, &char(method.str), method.len, retval, count, params)
 }
@@ -13,6 +17,10 @@ pub fn call_method_ptr(receiver voidptr, method string, retval voidptr, count in
 
 pub fn call_callable(callable &C.zval, retval &C.zval, count int, params &&C.zval) int {
 	return C.vphp_call_callable(callable, retval, count, params)
+}
+
+pub fn call_callable_one_ptr(callable voidptr, retval voidptr, arg voidptr) int {
+	return unsafe { C.vphp_call_callable_one(&C.zval(callable), &C.zval(retval), &C.zval(arg)) }
 }
 
 pub fn call_callable_ptr(callable voidptr, retval voidptr, count int, params voidptr) int {

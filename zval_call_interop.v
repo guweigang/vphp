@@ -1,19 +1,46 @@
 module vphp
 
+import vphp.zend
+
+pub fn (v ZVal) is_closure() bool {
+	return zend.is_closure_ptr(v.raw_ptr())
+}
+
 fn call_zval_target(target ZendCallTarget, args []ZVal, ownership OwnershipKind) ZVal {
+	if args.len == 1 {
+		arg := args[0].raw_ptr()
+		return call_zval_target_with_params(target, 1, unsafe { &arg }, ownership)
+	}
 	mut params := []voidptr{cap: args.len}
 	for arg in args {
 		params << arg.raw_ptr()
 	}
-	retval := ZVal.new_request()
 	ptr := if params.len == 0 { unsafe { nil } } else { unsafe { params.data } }
-	res := invoke_zval_call_target(target, retval.raw, params.len, ptr)
+	return call_zval_target_with_params(target, params.len, ptr, ownership)
+}
+
+fn call_zval_target_with_params(target ZendCallTarget, count int, params voidptr, ownership OwnershipKind) ZVal {
+	retval := ZVal.new_request()
+	res := invoke_zval_call_target(target, retval.raw, count, params)
+	return adopt_zval_call_result(retval, res, ownership)
+}
+
+fn adopt_zval_call_result(retval ZVal, res int, ownership OwnershipKind) ZVal {
 	if res == -1 {
 		mut failed := retval
 		failed.release()
 		return invalid_zval()
 	}
 	return adopt_raw_with_ownership(retval.raw, ownership)
+}
+
+fn call_callable_one_zval(callable ZVal, arg ZVal) ZVal {
+	if !callable.is_valid() {
+		return invalid_zval()
+	}
+	retval := ZVal.new_request()
+	res := zend.call_callable_one_ptr(callable.raw, retval.raw, arg.raw)
+	return adopt_zval_call_result(retval, res, .owned_request)
 }
 
 fn call_method_zval(receiver ZVal, method string, args []ZVal, ownership OwnershipKind) ZVal {
@@ -52,9 +79,11 @@ pub fn (v ZVal) call_owned_request(args []ZVal) ZVal {
 		framework_debug_log('zval.call_owned_request skip raw=0 args=${args.len}')
 		return invalid_zval()
 	}
-	framework_debug_log('zval.call_owned_request enter raw=${usize(v.raw_ptr())} valid=${v.is_valid()} type=${v.type_name()} class=${v.class_name()} args=${args.len}')
-	for idx, arg in args {
-		framework_debug_log('zval.call_owned_request arg idx=${idx} raw=${usize(arg.raw_ptr())} valid=${arg.is_valid()} type=${arg.type_name()} class=${arg.class_name()}')
+	if framework_debug_enabled() {
+		framework_debug_log('zval.call_owned_request enter raw=${usize(v.raw_ptr())} valid=${v.is_valid()} type=${v.type_name()} class=${v.class_name()} args=${args.len}')
+		for idx, arg in args {
+			framework_debug_log('zval.call_owned_request arg idx=${idx} raw=${usize(arg.raw_ptr())} valid=${arg.is_valid()} type=${arg.type_name()} class=${arg.class_name()}')
+		}
 	}
 
 	result := call_callable_zval(v, args, .owned_request)
@@ -62,7 +91,9 @@ pub fn (v ZVal) call_owned_request(args []ZVal) ZVal {
 		framework_debug_log('zval.call_owned_request failure raw=${usize(v.raw_ptr())}')
 		return invalid_zval()
 	}
-	framework_debug_log('zval.call_owned_request exit raw=${usize(v.raw_ptr())} retval=${usize(result.raw_ptr())} valid=${result.is_valid()} type=${result.type_name()} class=${result.class_name()}')
+	if framework_debug_enabled() {
+		framework_debug_log('zval.call_owned_request exit raw=${usize(v.raw_ptr())} retval=${usize(result.raw_ptr())} valid=${result.is_valid()} type=${result.type_name()} class=${result.class_name()}')
+	}
 	return result
 }
 

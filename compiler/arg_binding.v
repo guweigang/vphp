@@ -150,11 +150,43 @@ fn build_php_arg_bindings(args []repr.PhpArgRepr) []PhpArgBinding {
 }
 
 fn build_php_arg_setup(args []repr.PhpArgRepr, returns_voidptr bool, allow_raw_object bool, module_name string, table &ast.Table) PhpArgSetup {
+	if args.len > 0 && args.all(it.source.kind == .direct && !it.is_variadic
+		&& !it.use_php_default && it.attributes.len == 0 && (is_context_arg_type(it.v_type)
+		|| it.v_type in ['PhpValue', 'vphp.PhpValue', '?PhpValue', '?vphp.PhpValue', 'int', 'string'])) {
+		return build_fixed_value_arg_setup(args)
+	}
 	mut lines := gen_php_args_lines(args, returns_voidptr)
 	mut names := []string{}
 	for binding in build_php_arg_bindings(args) {
 		lines << binding.render_lines(returns_voidptr, allow_raw_object, module_name, table)
 		names << binding.call_name()
+	}
+	return PhpArgSetup{
+		lines: lines
+		names: names
+	}
+}
+
+// Zend places fixed named arguments in their declared slots. Read them
+// directly for types whose conversions do not need parameter metadata.
+fn build_fixed_value_arg_setup(args []repr.PhpArgRepr) PhpArgSetup {
+	mut lines := []string{}
+	mut names := []string{cap: args.len}
+	mut php_index := 0
+	for i, arg in args {
+		if is_context_arg_type(arg.v_type) {
+			names << 'ctx'
+			continue
+		}
+		name := 'arg_${i}'
+		accessor := match arg.v_type {
+			'int', 'string' { 'v_arg[${arg.v_type}]' }
+			'?PhpValue', '?vphp.PhpValue' { 'arg_value_opt' }
+			else { 'arg_value' }
+		}
+		lines << '    ${name} := ctx.ex.${accessor}(${php_index})'
+		names << name
+		php_index++
 	}
 	return PhpArgSetup{
 		lines: lines

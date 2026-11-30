@@ -28,14 +28,14 @@ pub fn (binding PhpObjectBinding) is_valid() bool {
 }
 
 pub fn bind_object_zval[T](v_ptr voidptr, ownership OwnershipKind) ZVal {
-	mut value := PhpValue.null()
+	value := ZVal.new_null()
 	binding := PhpObjectBinding.new[T]()
 	if v_ptr == 0 || !binding.is_valid() {
-		return value.take_zval()
+		return value
 	}
-	PhpReturn.from_zval(value.to_zval()).bound_object(v_ptr, binding.class_entry, binding.handlers,
+	PhpReturn.from_zval(value).bound_object(v_ptr, binding.class_entry, binding.handlers,
 		ownership)
-	return value.take_zval()
+	return value
 }
 
 pub fn bind_object_value[T](v_ptr voidptr, ownership OwnershipKind) PhpValue {

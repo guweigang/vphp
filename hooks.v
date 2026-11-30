@@ -15,7 +15,7 @@ pub fn init_framework(module_number int) {
 }
 
 fn framework_debug_enabled() bool {
-	return os.getenv('VSLIM_CLI_DEBUG') != '' || os.getenv('VSLIM_CLI_DEBUG_FILE') != ''
+	return debug_environment_set()
 }
 
 fn framework_debug_log(message string) {
