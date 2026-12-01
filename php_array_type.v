@@ -53,6 +53,23 @@ pub fn PhpArray.persistent_strings(values map[string]string) PhpArray {
 	}
 }
 
+// Reports whether every value is a detached string, without materializing it in Zend.
+pub fn (a PhpArray) is_detached_string_array() bool {
+	if a.value.kind != .persistent_owned {
+		return false
+	}
+	box := a.value.persistent_owned or { return false }
+	if box.kind != .dyn_data || box.dyn_data.type != .array_ || box.dyn_data.array == unsafe { nil } {
+		return false
+	}
+	for bucket in box.dyn_data.array.buckets {
+		if bucket.val.type != .string_ {
+			return false
+		}
+	}
+	return true
+}
+
 fn persistent_string_array_box(values map[string]string) PersistentOwnedZBox {
 	mut array := DynArray.new_boxed()
 	for key, value in values {
