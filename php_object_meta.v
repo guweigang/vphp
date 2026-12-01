@@ -38,6 +38,15 @@ pub fn (o PhpObject) is_instance_of(name string) bool {
 	return o.to_zval().is_instance_of(name)
 }
 
+// Checks the Zend class table without invoking PHP or installing deferred interfaces.
+pub fn (o PhpObject) is_instance_of_loaded(name string) bool {
+	object := ZendObject.from_zval(o.to_zval())
+	if !object.is_valid() {
+		return false
+	}
+	return zend.object_is_instance_of_loaded(object.raw_ptr(), name)
+}
+
 pub fn (o PhpObject) is_subclass_of(name string) bool {
 	return o.to_zval().is_subclass_of(name)
 }
