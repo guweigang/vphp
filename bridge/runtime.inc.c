@@ -95,8 +95,7 @@ static bool vphp_value_matches_named_type(zend_execute_data *execute_data,
   if (Z_TYPE_P(check) != IS_OBJECT) {
     return false;
   }
-  vphp_preload_auto_interfaces_for_class(Z_OBJCE_P(check));
-  vphp_apply_auto_interface_bindings_for_class(Z_OBJCE_P(check));
+  vphp_prepare_object_interfaces(Z_OBJCE_P(check));
 
   if (ZEND_TYPE_HAS_NAME(type)) {
     expected_name = ZEND_TYPE_NAME(type);
@@ -121,8 +120,7 @@ static bool vphp_value_matches_named_type(zend_execute_data *execute_data,
     }
     return unresolved_match;
   }
-  vphp_preload_auto_interfaces_for_class(Z_OBJCE_P(check));
-  vphp_apply_auto_interface_bindings_for_class(Z_OBJCE_P(check));
+  vphp_prepare_object_interfaces(Z_OBJCE_P(check));
   if ((ce->ce_flags & ZEND_ACC_INTERFACE) &&
       vphp_zend_class_implements_interface(Z_OBJCE_P(check), ce)) {
     if (release_expected_name) {

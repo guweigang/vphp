@@ -76,6 +76,7 @@ typedef struct {
 static char *vphp_capture_new_zval_origin(void);
 
 static void vphp_preload_auto_interfaces_for_class(zend_class_entry *class_ce);
+static void vphp_prepare_object_interfaces(zend_class_entry *ce);
 static void vphp_prepare_auto_interfaces_for_class(zend_class_entry *class_ce,
                                                    int autoload);
 static zend_class_entry *vphp_autoload_class(zend_string *name);
