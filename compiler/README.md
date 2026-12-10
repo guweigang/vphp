@@ -1637,3 +1637,9 @@ When making changes, try to keep responsibilities in the right layer:
 - relationship reconciliation in `linker`
 - reusable export assembly in `builder`
 - concrete output generation in `export`, `c_emitter`, and `v_glue`
+
+## Embedded application builds
+
+`vphp build [project-directory]` builds a PHP extension for extension projects, or an application image when the project contains `composer.json` and `public/index.php`. Select image output explicitly with `--runtime=image`. `vphp build --runtime=embedded [app-directory]` builds an experimental application executable, using the runtime owned by VPHP under `cmd/vphp/runtime`. The downloaded binary includes the runtime sources and image assembler; it does not require another VPHP or VSlim checkout.
+
+The initial application adapter expects `composer.json`, `public/index.php` and optionally `vslim.yaml`. Run Composer installation before building. Select the matching ZTS SDK and extension with `--embed-prefix` and `--extension`; use `--output`, `--target`, `--cc` and `--link-mode=shared|mostly-static` to configure linking. V, a C compiler, PHP with ZipArchive and the SDK remain build dependencies. Shared builds still depend on libphp; fully static output is not implemented. VSlim owns only its framework and extension. Both the image assembler and executable builder are owned and bundled by VPHP.
